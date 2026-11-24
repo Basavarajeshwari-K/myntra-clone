@@ -145,21 +145,19 @@ return (
 const styles = StyleSheet.create({
   container: { flex: 1 },
 
-  backgroundImage: {
-    width: "100%",
-    height: "50%",
-    position: "absolute",
-    top: 0,
-  },
+  
+backgroundImage: {
+  width: "100%",
+  height: 350,
+},
 
-  formContainer: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 20,
-    marginTop: "55%",
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-  },
+formContainer: {
+  flex: 1,
+  justifyContent: "center",
+  padding: 20,
+  borderTopLeftRadius: 30,
+  borderTopRightRadius: 30,
+},
 
   title: {
     fontSize: 28,
