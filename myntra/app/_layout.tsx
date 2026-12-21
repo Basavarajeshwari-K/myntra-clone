@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Stack, Redirect } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { CartProvider } from "../context/CartContext";
 import { ThemeProvider } from "../context/ThemeContext";
@@ -10,7 +10,6 @@ import { Platform, ActivityIndicator, View } from "react-native";
 const BASE_URL = "https://myntra-clone-wkhe.onrender.com";
 const CURRENT_USER_ID = "rajeshwarik";
 
-// Global notification handler
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
@@ -27,6 +26,11 @@ export default function RootLayout() {
 
     const setupPushNotifications = async () => {
       try {
+        // Push notifications are not configured for web.
+        if (Platform.OS === "web") {
+          return;
+        }
+
         if (Platform.OS === "android") {
           await Notifications.setNotificationChannelAsync("default", {
             name: "default",
@@ -41,7 +45,8 @@ export default function RootLayout() {
         let finalStatus = existingStatus;
 
         if (existingStatus !== "granted") {
-          const { status } = await Notifications.requestPermissionsAsync();
+          const { status } =
+            await Notifications.requestPermissionsAsync();
           finalStatus = status;
         }
 
@@ -67,15 +72,19 @@ export default function RootLayout() {
         });
 
         notificationListener =
-          Notifications.addNotificationReceivedListener((notification) => {
-            console.log("Foreground notification:", notification);
-          });
+          Notifications.addNotificationReceivedListener(
+            (notification) => {
+              console.log("Foreground notification:", notification);
+            }
+          );
 
         responseListener =
-          Notifications.addNotificationResponseReceivedListener((response) => {
-            const data = response.notification.request.content.data;
-            console.log("User tapped notification:", data);
-          });
+          Notifications.addNotificationResponseReceivedListener(
+            (response) => {
+              const data = response.notification.request.content.data;
+              console.log("User tapped notification:", data);
+            }
+          );
       } catch (err) {
         console.log("Push setup error:", err);
       }
@@ -102,24 +111,36 @@ export default function RootLayout() {
   );
 }
 
-// 🔥 AUTH ROUTING
 function MainLayout() {
   const { user, loading } = useAuth();
+  const router = useRouter();
+  const segments = useSegments();
 
-  // ⏳ wait for auth check
+  useEffect(() => {
+    if (loading) return;
+
+    const inAuthGroup = segments[0] === "(auth)";
+
+    if (!user && !inAuthGroup) {
+      router.replace("/(auth)/login");
+    } else if (user && inAuthGroup) {
+      router.replace("/(tabs)");
+    }
+  }, [user, loading, segments]);
+
   if (loading) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+        }}
+      >
         <ActivityIndicator size="large" />
       </View>
     );
   }
 
-  // ❌ not logged in → go to login
-  if (!user) {
-    return <Redirect href="/(auth)/login" />;
-  }
-
-  // ✅ logged in → allow app
   return <Stack screenOptions={{ headerShown: false }} />;
 }
