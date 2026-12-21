@@ -9,69 +9,49 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { useRouter } from "expo-router";
-
-interface Product {
-  _id: string;
-  name: string;
-  price: number;
-  mrp?: number;
-  offer?: number;
-  image?: string;
-  sizes?: string[];
-  category?: string;
-  brand?: string;
-  description?: string;
-}
+import { formatProduct, FormattedProduct } from "../utils/formatProduct";
 
 const BASE_URL = "https://myntra-clone-wkhe.onrender.com";
 
 const YouMayAlsoLike: React.FC = () => {
   const router = useRouter();
-  const [products, setProducts] = useState<Product[]>([]);
+
+  const [products, setProducts] = useState<FormattedProduct[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch(`${BASE_URL}/api/products`)
-      .then((res) => res.json())
-      .then((data) => {
-        setProducts(data);
+    const fetchProducts = async () => {
+      try {
+        const response = await fetch(`${BASE_URL}/api/products`);
+
+        if (!response.ok) {
+          throw new Error("Failed to fetch products");
+        }
+
+        const data = await response.json();
+
+        if (Array.isArray(data)) {
+          const formattedProducts = data
+            .map((item) => formatProduct(item))
+            .filter(
+              (item): item is FormattedProduct => item !== null
+            );
+
+          setProducts(formattedProducts);
+        }
+      } catch (error) {
+        console.error("Failed to fetch products:", error);
+      } finally {
         setLoading(false);
-      })
-      .catch((err) => {
-        console.error("Failed to fetch products:", err);
-        setLoading(false);
-      });
+      }
+    };
+
+    fetchProducts();
   }, []);
-
-  // ✅ FIXED + SAFE IMAGE HANDLING
-  const getFinalImage = (image?: string) => {
-    if (!image) return "https://via.placeholder.com/140";
-
-    // already full URL
-    if (image.startsWith("http")) return image;
-
-    // ensure correct path (VERY IMPORTANT)
-    const cleanPath = image.replace(/^\/+/, "");
-
-    return `${BASE_URL}/${cleanPath}`;
-  };
-
-  if (loading) {
-    return <ActivityIndicator size="large" color="#000" style={{ marginTop: 50 }} />;
-  }
 
   const displayProducts = products.slice(0, 6);
 
-  const renderItem = ({ item }: { item: Product }) => {
-    const finalPrice = item.offer
-      ? item.price - Math.round((item.price * item.offer) / 100)
-      : item.price;
-
-    const imageUrl = getFinalImage(item.image);
-
-    // ✅ DEBUG (check this in browser console on Netlify)
-    console.log("IMAGE URL:", imageUrl);
-
+  const renderItem = ({ item }: { item: FormattedProduct }) => {
     return (
       <TouchableOpacity
         style={styles.card}
@@ -79,45 +59,61 @@ const YouMayAlsoLike: React.FC = () => {
           router.push({
             pathname: "/product",
             params: {
-              id: item._id,
-              name: item.name,
-              price: item.price,
-              brand: item.brand,
-              description: item.description,
-              image: imageUrl,
-              sizes: JSON.stringify(item.sizes || []),
+              product: JSON.stringify(item),
             },
           })
         }
       >
         <Image
-          source={{ uri: imageUrl }}
+          source={{ uri: item.image }}
           style={styles.image}
           resizeMode="cover"
         />
 
-        <Text style={styles.brand}>{item.brand || "Unknown Brand"}</Text>
+        <Text style={styles.brand}>
+          {item.brand || "Unknown Brand"}
+        </Text>
 
         <Text style={styles.name} numberOfLines={1}>
           {item.name}
         </Text>
 
         <Text style={styles.price}>
-          ₹{finalPrice}
+          ₹{item.price}
           {item.offer ? (
             <>
               {" "}
-              <Text style={styles.originalPrice}>₹{item.price}</Text> ({item.offer}% OFF)
+              <Text style={styles.originalPrice}>
+                ₹{item.mrp}
+              </Text>
+              {" "}({item.offer}% OFF)
             </>
           ) : null}
         </Text>
 
         <Text style={styles.sizes}>
-          Sizes: {item.sizes && item.sizes.length > 0 ? item.sizes.join(", ") : "N/A"}
+          Sizes:{" "}
+          {item.sizes && item.sizes.length > 0
+            ? item.sizes.join(", ")
+            : "N/A"}
         </Text>
       </TouchableOpacity>
     );
   };
+
+  if (loading) {
+    return (
+      <ActivityIndicator
+        size="large"
+        color="#000"
+        style={{ marginTop: 50 }}
+      />
+    );
+  }
+
+  if (displayProducts.length === 0) {
+    return null;
+  }
 
   return (
     <View style={styles.container}>
@@ -127,7 +123,9 @@ const YouMayAlsoLike: React.FC = () => {
         horizontal
         data={displayProducts}
         renderItem={renderItem}
-        keyExtractor={(item) => item._id}
+        keyExtractor={(item, index) =>
+          item._id || item.id || index.toString()
+        }
         showsHorizontalScrollIndicator={false}
       />
     </View>
@@ -136,7 +134,12 @@ const YouMayAlsoLike: React.FC = () => {
 
 const styles = StyleSheet.create({
   container: { marginVertical: 10 },
-  title: { fontSize: 18, fontWeight: "bold", marginBottom: 8, marginLeft: 10 },
+  title: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginBottom: 8,
+    marginLeft: 10,
+  },
   card: {
     width: 160,
     marginHorizontal: 5,
@@ -149,12 +152,34 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
     elevation: 3,
   },
-  image: { width: 140, height: 140, borderRadius: 10, marginBottom: 5 },
+  image: {
+    width: 140,
+    height: 140,
+    borderRadius: 10,
+    marginBottom: 5,
+  },
   brand: { fontSize: 12, color: "#555" },
-  name: { fontSize: 14, fontWeight: "500", textAlign: "center" },
-  price: { fontSize: 13, color: "#888", marginTop: 2, textAlign: "center" },
-  originalPrice: { textDecorationLine: "line-through", color: "#777", fontSize: 12 },
-  sizes: { fontSize: 12, color: "#555", marginTop: 2 },
+  name: {
+    fontSize: 14,
+    fontWeight: "500",
+    textAlign: "center",
+  },
+  price: {
+    fontSize: 13,
+    color: "#888",
+    marginTop: 2,
+    textAlign: "center",
+  },
+  originalPrice: {
+    textDecorationLine: "line-through",
+    color: "#777",
+    fontSize: 12,
+  },
+  sizes: {
+    fontSize: 12,
+    color: "#555",
+    marginTop: 2,
+  },
 });
 
 export default YouMayAlsoLike;

@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   View,
   FlatList,
-  ActivityIndicator,
   Platform,
 } from "react-native";
 
@@ -42,15 +41,13 @@ const CURRENT_USER_ID = "rajeshwarik";
 const getImageUrl = (image?: string) => {
   if (!image) return "https://via.placeholder.com/140";
 
-  // if already full URL
   if (image.startsWith("http")) return image;
 
   let cleaned = image
     .replace(/\\/g, "/")
     .replace(/^\/+/, "")
-    .replace(/uploads\/uploads\//g, "uploads/"); // 🔥 FIX DOUBLE UPLOADS
+    .replace(/^uploads\/uploads\//g, "uploads/");
 
-  // add uploads only if missing
   if (!cleaned.startsWith("uploads/")) {
     cleaned = `uploads/${cleaned}`;
   }
@@ -65,7 +62,9 @@ async function sendCartReminder(userId: string, cartItems: CartItem[]) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ userId, cartItems }),
     });
+
     const data = await response.json();
+
     if (data.success) console.log("Cart reminder scheduled via backend");
     else console.error("Error scheduling cart reminder:", data.error);
   } catch (err) {
@@ -97,7 +96,6 @@ export default function ProductDetail() {
     productData?: string;
   }>();
 
-  // ✅ FIXED PARSING
   let parsedProduct: Product = {} as Product;
 
   try {
@@ -110,7 +108,6 @@ export default function ProductDetail() {
     console.log("Parsing error:", error);
   }
 
-  // ✅ DEBUG LOGS
   console.log("FINAL PRODUCT:", parsedProduct);
   console.log("IMAGE:", parsedProduct?.image);
 
@@ -124,7 +121,6 @@ export default function ProductDetail() {
 
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [recommended, setRecommended] = useState<FormattedProduct[]>([]);
-  const [loading, setLoading] = useState(true);
 
   const productId = safeProduct._id || safeProduct.id;
   const finalPrice = safeProduct.price;
@@ -153,6 +149,7 @@ export default function ProductDetail() {
 
   useEffect(() => {
     if (!productId) return;
+
     saveRecentlyViewed(safeProduct);
     fetchRecommendedProducts();
     fetchProductWithUserId();
@@ -180,13 +177,18 @@ export default function ProductDetail() {
     const index = bagItems.findIndex(
       b => b.id === item.id && b.size === item.size
     );
+
     const updatedBag = [...bagItems];
 
     if (index >= 0) updatedBag[index].qty += 1;
     else updatedBag.push(item);
 
     setBagItems(updatedBag);
-    await AsyncStorage.setItem("@my_app_bag", JSON.stringify(updatedBag));
+
+    await AsyncStorage.setItem(
+      "@my_app_bag",
+      JSON.stringify(updatedBag)
+    );
 
     try {
       await Notifications.scheduleNotificationAsync({
@@ -218,11 +220,13 @@ export default function ProductDetail() {
     }
 
     Alert.alert("Added to Bag", `${safeProduct.name} (${selectedSize})`);
+
     setTimeout(() => router.push("/checkout"), 400);
   };
 
   const fetchProductWithUserId = async () => {
     if (!productId) return;
+
     try {
       await fetch(
         `${BASE_URL}/api/products/${productId}?userId=${CURRENT_USER_ID}`
@@ -234,20 +238,25 @@ export default function ProductDetail() {
 
   const fetchRecommendedProducts = async () => {
     if (!productId) return;
+
     try {
-      setLoading(true);
       const res = await fetch(
         `${BASE_URL}/api/products/recommendations/${productId}?userId=${CURRENT_USER_ID}`
       );
+
+      if (!res.ok) {
+        throw new Error("Failed to fetch recommendations");
+      }
+
       const data = await res.json();
+
       const formatted = Array.isArray(data)
         ? (data.map(formatProduct).filter(Boolean) as FormattedProduct[])
         : [];
+
       setRecommended(formatted);
     } catch (error) {
       console.log("Failed to fetch recommended products:", error);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -302,14 +311,6 @@ export default function ProductDetail() {
     );
   }
 
-  if (loading) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
-
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
@@ -348,15 +349,18 @@ export default function ProductDetail() {
         <Text style={[styles.brandText, { color: colors.subText }]}>
           {safeProduct.brand}
         </Text>
+
         <Text style={[styles.productName, { color: colors.text }]}>
           {safeProduct.name}
         </Text>
+
         <Text style={[styles.description, { color: colors.subText }]}>
           {safeProduct.description}
         </Text>
 
         <View style={styles.priceRow}>
           <Text style={styles.finalPrice}>₹{finalPrice}</Text>
+
           {safeProduct.offer && (
             <Text style={styles.offerText}>
               {safeProduct.offer}% OFF
@@ -365,6 +369,7 @@ export default function ProductDetail() {
         </View>
 
         <Text style={styles.selectSizeText}>Select Size</Text>
+
         <View style={styles.sizeContainer}>
           {safeProduct.sizes?.map(size => (
             <TouchableOpacity
@@ -407,6 +412,7 @@ export default function ProductDetail() {
           >
             You may also like
           </Text>
+
           <FlatList
             data={recommended}
             keyExtractor={(item, index) =>
