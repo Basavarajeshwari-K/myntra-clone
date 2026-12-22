@@ -8,6 +8,8 @@ import {
   ToastAndroid,
   TouchableOpacity,
   View,
+  Alert,
+  Platform,
 } from "react-native";
 import { useCart } from "../context/CartContext";
 import { useTheme } from "../context/ThemeContext";
@@ -28,8 +30,13 @@ const Checkout = () => {
     pink: "#ff3e6c",
   };
 
+  // Updated Toast for Android and Web
   const showToast = (message: string) => {
-    ToastAndroid.show(message, ToastAndroid.SHORT);
+    if (Platform.OS === "android") {
+      ToastAndroid.show(message, ToastAndroid.SHORT);
+    } else {
+      Alert.alert("Myntra", message);
+    }
   };
 
   const handleClearCart = () => {
@@ -203,4 +210,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default Checkout;     
+export default Checkout;

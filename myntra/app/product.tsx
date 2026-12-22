@@ -9,7 +9,6 @@ import {
   Text,
   TouchableOpacity,
   View,
-  FlatList,
   Platform,
 } from "react-native";
 
@@ -237,28 +236,36 @@ export default function ProductDetail() {
   };
 
   const fetchRecommendedProducts = async () => {
-    if (!productId) return;
+  if (!productId) return;
 
-    try {
-      const res = await fetch(
-        `${BASE_URL}/api/products/recommendations/${productId}?userId=${CURRENT_USER_ID}`
-      );
+  try {
+    console.log("Product ID:", productId);
 
-      if (!res.ok) {
-        throw new Error("Failed to fetch recommendations");
-      }
+    const res = await fetch(
+      `${BASE_URL}/api/products/recommendations/${productId}?userId=${CURRENT_USER_ID}`
+    );
 
-      const data = await res.json();
+    console.log("Recommendations API status:", res.status);
 
-      const formatted = Array.isArray(data)
-        ? (data.map(formatProduct).filter(Boolean) as FormattedProduct[])
-        : [];
-
-      setRecommended(formatted);
-    } catch (error) {
-      console.log("Failed to fetch recommended products:", error);
+    if (!res.ok) {
+      throw new Error("Failed to fetch recommendations");
     }
-  };
+
+    const data = await res.json();
+
+    console.log("Recommendations API response:", data);
+
+    const formatted = Array.isArray(data)
+      ? (data.map(formatProduct).filter(Boolean) as FormattedProduct[])
+      : [];
+
+    console.log("Formatted recommendations:", formatted);
+
+    setRecommended(formatted);
+  } catch (error) {
+    console.log("Failed to fetch recommended products:", error);
+  }
+};
 
   const renderRecommendedItem = ({
     item,
@@ -413,19 +420,20 @@ export default function ProductDetail() {
             You may also like
           </Text>
 
-          <FlatList
-            data={recommended}
-            keyExtractor={(item, index) =>
-              item._id || item.id || index.toString()
-            }
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            renderItem={renderRecommendedItem}
-            contentContainerStyle={{
-              paddingRight: 16,
-              marginTop: 10,
-            }}
-          />
+          <ScrollView
+              horizontal
+                showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{
+           paddingRight: 16,
+           paddingTop: 10,
+          }}
+         >
+       {recommended.map((item, index) => (
+      <View key={item._id || item.id || index}>
+      {renderRecommendedItem({ item })}
+       </View>
+     ))}
+    </ScrollView>
         </View>
       )}
     </ScrollView>

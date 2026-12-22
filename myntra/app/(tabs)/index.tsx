@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useRouter } from "expo-router";
-import React, { useEffect, useState, useRef } from "react";
+import { useRouter, useFocusEffect } from "expo-router";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import {
   Image,
   ScrollView,
@@ -13,7 +13,6 @@ import {
 } from "react-native";
 
 import * as Notifications from "expo-notifications";
-
 import { Heart, ShoppingBag } from "lucide-react-native";
 
 import { useCart } from "../../context/CartContext";
@@ -47,6 +46,14 @@ export default function HomeScreen() {
   const notificationListener = useRef<any>(null);
   const responseListener = useRef<any>(null);
 
+  // Mouse drag scrolling references.
+  const productScrollRef = useRef<any>(null);
+  const dragState = useRef({
+    isDragging: false,
+    startX: 0,
+    scrollLeft: 0,
+  });
+
   const theme = {
     bg: isDark ? "#000" : "#fff",
     text: isDark ? "#fff" : "#000",
@@ -64,17 +71,20 @@ export default function HomeScreen() {
     {
       id: "deal1",
       title: "Under ₹599",
-      image: "https://images.pexels.com/photos/17901262/pexels-photo-17901262.jpeg",
+      image:
+        "https://images.pexels.com/photos/17901262/pexels-photo-17901262.jpeg",
     },
     {
       id: "deal2",
       title: "40-70% OFF",
-      image: "https://images.pexels.com/photos/12738136/pexels-photo-12738136.jpeg",
+      image:
+        "https://images.pexels.com/photos/12738136/pexels-photo-12738136.jpeg",
     },
     {
       id: "deal3",
       title: "Under ₹999",
-      image: "https://images.pexels.com/photos/996329/pexels-photo-996329.jpeg",
+      image:
+        "https://images.pexels.com/photos/996329/pexels-photo-996329.jpeg",
     },
   ];
 
@@ -84,7 +94,8 @@ export default function HomeScreen() {
       name: "Bodycon Dress",
       brand: "Zara",
       price: 2499,
-      image: "https://images.pexels.com/photos/22042371/pexels-photo-22042371.jpeg",
+      image:
+        "https://images.pexels.com/photos/22042371/pexels-photo-22042371.jpeg",
       description: "Elegant bodycon dress for parties.",
       sizes: ["S", "M", "L", "XL"],
     },
@@ -93,7 +104,8 @@ export default function HomeScreen() {
       name: "Jeans",
       brand: "Levi's",
       price: 1999,
-      image: "https://images.pexels.com/photos/30710244/pexels-photo-30710244.jpeg",
+      image:
+        "https://images.pexels.com/photos/30710244/pexels-photo-30710244.jpeg",
       description: "Slim fit denim jeans for daily wear.",
       sizes: ["28", "30", "32", "34"],
     },
@@ -101,26 +113,47 @@ export default function HomeScreen() {
 
   useEffect(() => {
     const loadWishlist = async () => {
-      const stored = await AsyncStorage.getItem("wishlist");
-      if (stored) setWishlist(JSON.parse(stored));
+      try {
+        const stored = await AsyncStorage.getItem("wishlist");
+        if (stored) {
+          setWishlist(JSON.parse(stored));
+        }
+      } catch (error) {
+        console.log("Error loading wishlist:", error);
+      }
     };
+
     loadWishlist();
   }, []);
 
-  useEffect(() => {
-    const loadRecent = async () => {
-      const recent = await getRecentlyViewed();
-      setRecentProducts(recent);
-    };
-    loadRecent();
-  }, []);
+  // Refresh recently viewed whenever Home becomes active.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
 
+      const loadRecent = async () => {
+        const recent = await getRecentlyViewed();
+
+        if (active) {
+          setRecentProducts(recent);
+        }
+      };
+
+      loadRecent();
+
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
+
+  // Mobile push notifications.
   useEffect(() => {
     if (Platform.OS !== "web") {
       try {
         registerAndSendPushToken();
-      } catch (e) {
-        console.warn("Push token registration skipped", e);
+      } catch (error) {
+        console.warn("Push token registration skipped", error);
       }
 
       notificationListener.current =
@@ -141,60 +174,162 @@ export default function HomeScreen() {
   }, []);
 
   const toggleWishlist = async (id: string) => {
-    let updated: string[] = [];
+    let updated: string[];
+
     if (wishlist.includes(id)) {
       updated = wishlist.filter(item => item !== id);
     } else {
       updated = [...wishlist, id];
     }
+
     setWishlist(updated);
     await AsyncStorage.setItem("wishlist", JSON.stringify(updated));
   };
 
-  const renderProduct = (item: any) => {
-    return (
-      <TouchableOpacity
-        key={item.id || Math.random()}
-        style={[styles.card, { backgroundColor: theme.card }]}
-        onPress={() =>
-          router.push({
-            pathname: "/product",
-            params: { product: JSON.stringify(item) },
-          })
-        }
-      >
-        <Image source={{ uri: item.image }} style={styles.image} />
-        <View style={styles.cardContent}>
-          <Text style={[styles.brand, { color: theme.text }]}>{item.brand}</Text>
-          <Text style={[styles.name, { color: theme.text }]}>{item.name}</Text>
-          <Text style={[styles.price, { color: theme.text }]}>₹{item.price}</Text>
-          {/* Show description & sizes in trending product */}
-          {item.description && <Text style={[styles.description, { color: theme.text }]}>{item.description}</Text>}
-          {item.sizes && (
-            <Text style={[styles.sizes, { color: theme.text }]}>
-              Sizes: {item.sizes.join(", ")}
-            </Text>
-          )}
-          <View style={styles.actions}>
-            <TouchableOpacity onPress={() => toggleWishlist(item.id)}>
-              <Heart size={20} color={wishlist.includes(item.id) ? "red" : theme.text} />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => addToBag(item)}>
-              <ShoppingBag size={20} color={theme.text} />
-            </TouchableOpacity>
-          </View>
+  // Start mouse dragging on web.
+  const handleMouseDown = (event: any) => {
+    if (Platform.OS !== "web" || event.button !== 0) return;
+
+    const scrollElement =
+      productScrollRef.current?.getScrollableNode?.();
+
+    dragState.current = {
+      isDragging: true,
+      startX: event.clientX,
+      scrollLeft: scrollElement?.scrollLeft ?? 0,
+    };
+
+    if (event.currentTarget?.style) {
+      event.currentTarget.style.cursor = "grabbing";
+    }
+  };
+
+  // Move products while dragging.
+  const handleMouseMove = (event: any) => {
+    if (!dragState.current.isDragging) return;
+
+    const distance = event.clientX - dragState.current.startX;
+
+    productScrollRef.current?.scrollTo({
+      x: dragState.current.scrollLeft - distance,
+      animated: false,
+    });
+  };
+
+  // Stop dragging.
+  const handleMouseUp = (event: any) => {
+    dragState.current.isDragging = false;
+
+    if (event.currentTarget?.style) {
+      event.currentTarget.style.cursor = "grab";
+    }
+  };
+
+  const renderProduct = (item: any) => (
+    <TouchableOpacity
+      key={item.id}
+      style={[
+        styles.card,
+        { backgroundColor: theme.card },
+      ]}
+      onPress={() =>
+        router.push({
+          pathname: "/product",
+          params: {
+            product: JSON.stringify(item),
+          },
+        })
+      }
+    >
+      <Image
+        source={{ uri: item.image }}
+        style={styles.image}
+      />
+
+      <View style={styles.cardContent}>
+        <Text style={[styles.brand, { color: theme.text }]}>
+          {item.brand}
+        </Text>
+
+        <Text style={[styles.name, { color: theme.text }]}>
+          {item.name}
+        </Text>
+
+        <Text style={[styles.price, { color: theme.text }]}>
+          ₹{item.price}
+        </Text>
+
+        {item.description && (
+          <Text style={[styles.description, { color: theme.text }]}>
+            {item.description}
+          </Text>
+        )}
+
+        {item.sizes && (
+          <Text style={[styles.sizes, { color: theme.text }]}>
+            Sizes: {item.sizes.join(", ")}
+          </Text>
+        )}
+
+        <View style={styles.actions}>
+          <TouchableOpacity onPress={() => toggleWishlist(item.id)}>
+            <Heart
+              size={20}
+              color={
+                wishlist.includes(item.id) ? "red" : theme.text
+              }
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={() => addToBag(item)}>
+            <ShoppingBag size={20} color={theme.text} />
+          </TouchableOpacity>
         </View>
-      </TouchableOpacity>
+      </View>
+    </TouchableOpacity>
+  );
+
+  // Horizontal scrolling with mouse dragging on web.
+  const renderProductSection = (products: any[]) => {
+    return (
+      <ScrollView
+        ref={productScrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 6 }}
+        style={Platform.OS === "web" ? styles.draggableScroll : undefined}
+        {...(Platform.OS === "web"
+          ? ({
+              onMouseDown: handleMouseDown,
+              onMouseMove: handleMouseMove,
+              onMouseUp: handleMouseUp,
+              onMouseLeave: handleMouseUp,
+            } as any)
+          : {})}
+      >
+        {products.map(renderProduct)}
+      </ScrollView>
     );
   };
 
   return (
-    <ScrollView style={{ backgroundColor: theme.bg }}>
+    <ScrollView
+      style={{ backgroundColor: theme.bg }}
+      contentContainerStyle={{ paddingBottom: 20 }}
+    >
+      {/* HEADER */}
       <View style={styles.header}>
-        <Text style={[styles.title, { color: theme.text }]}>MYNTRA</Text>
-        <Switch value={isDark} onValueChange={toggleTheme} />
+        <Text style={[styles.title, { color: theme.text }]}>
+          MYNTRA
+        </Text>
+
+        <Switch
+          value={isDark}
+          onValueChange={toggleTheme}
+        />
       </View>
 
+      {/* BANNER */}
       <Image source={bannerImg} style={styles.banner} />
 
       {/* SHOP BY CATEGORY */}
@@ -202,27 +337,53 @@ export default function HomeScreen() {
         <Text style={[styles.sectionTitle, { color: theme.text }]}>
           SHOP BY CATEGORY
         </Text>
+
         <TouchableOpacity onPress={() => router.push("/categories")}>
           <Text style={styles.viewAll}>VIEW ALL &gt;</Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 10 }}
-      >
-        {CATEGORY_DATA.map(cat => (
-          <TouchableOpacity
-            key={cat.id}
-            style={styles.categoryCard}
-            onPress={() => router.push({ pathname: "/category", params: { name: cat.name } })}
-          >
-            <Image source={cat.image} style={styles.categoryImage} />
-            <Text style={{ color: theme.text }}>{cat.name}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      {Platform.OS === "web" ? (
+        <View style={styles.webCategoryRow}>
+          {CATEGORY_DATA.map(cat => (
+            <TouchableOpacity
+              key={cat.id}
+              style={styles.categoryCard}
+              onPress={() =>
+                router.push({
+                  pathname: "/categories",
+                  params: { name: cat.name },
+                })
+              }
+            >
+              <Image source={cat.image} style={styles.categoryImage} />
+              <Text style={{ color: theme.text }}>{cat.name}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 10 }}
+        >
+          {CATEGORY_DATA.map(cat => (
+            <TouchableOpacity
+              key={cat.id}
+              style={styles.categoryCard}
+              onPress={() =>
+                router.push({
+                  pathname: "/categories",
+                  params: { name: cat.name },
+                })
+              }
+            >
+              <Image source={cat.image} style={styles.categoryImage} />
+              <Text style={{ color: theme.text }}>{cat.name}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
 
       {/* RECENTLY VIEWED */}
       {recentProducts.length > 0 && (
@@ -230,9 +391,8 @@ export default function HomeScreen() {
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
             RECENTLY VIEWED
           </Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {recentProducts.map(renderProduct)}
-          </ScrollView>
+
+          {renderProductSection(recentProducts.slice(0, 10))}
         </>
       )}
 
@@ -240,24 +400,45 @@ export default function HomeScreen() {
       <Text style={[styles.sectionTitle, { color: theme.text }]}>
         DEALS OF THE DAY
       </Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        {DEAL_PRODUCTS.map(item => (
-          <TouchableOpacity key={item.id || Math.random()} style={styles.dealCard}>
-            <Image source={{ uri: item.image }} style={styles.dealImage} />
-            <View style={styles.dealOverlay}>
-              <Text style={styles.dealText}>{item.title}</Text>
-            </View>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+
+      {Platform.OS === "web" ? (
+        <View style={styles.dealGrid}>
+          {DEAL_PRODUCTS.map(item => (
+            <TouchableOpacity key={item.id} style={styles.dealCard}>
+              <Image
+                source={{ uri: item.image }}
+                style={styles.dealImage}
+              />
+
+              <View style={styles.dealOverlay}>
+                <Text style={styles.dealText}>{item.title}</Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {DEAL_PRODUCTS.map(item => (
+            <TouchableOpacity key={item.id} style={styles.dealCard}>
+              <Image
+                source={{ uri: item.image }}
+                style={styles.dealImage}
+              />
+
+              <View style={styles.dealOverlay}>
+                <Text style={styles.dealText}>{item.title}</Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
 
       {/* TRENDING NOW */}
       <Text style={[styles.sectionTitle, { color: theme.text }]}>
         TRENDING NOW
       </Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        {TRENDING_PRODUCTS.map(renderProduct)}
-      </ScrollView>
+
+      {renderProductSection(TRENDING_PRODUCTS)}
     </ScrollView>
   );
 }
@@ -301,6 +482,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
 
+  webCategoryRow: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignItems: "center",
+    width: "100%",
+    paddingVertical: 10,
+  },
+
   categoryCard: {
     alignItems: "center",
     marginHorizontal: 12,
@@ -313,10 +502,18 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
 
+  dealGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    width: "100%",
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+
   dealCard: {
-    width: 260,
-    height: 150,
-    marginLeft: 16,
+    width: Platform.OS === "web" ? "31.5%" : 260,
+    height: Platform.OS === "web" ? 200 : 150,
     borderRadius: 14,
     overflow: "hidden",
   },
@@ -341,15 +538,20 @@ const styles = StyleSheet.create({
   },
 
   card: {
-    width: 150,
+    width: Platform.OS === "web" ? 180 : 150,
     marginHorizontal: 10,
+    marginBottom: 12,
     borderRadius: 10,
     overflow: "hidden",
   },
 
+  draggableScroll: {
+    cursor: "grab" as any,
+  },
+
   image: {
     width: "100%",
-    height: 120,
+    height: Platform.OS === "web" ? 220 : 120,
   },
 
   cardContent: {
