@@ -260,6 +260,10 @@ export default function ProductDetail() {
       : [];
 
     console.log("Formatted recommendations:", formatted);
+    console.log(
+     "RECOMMENDATION IMAGE URL:",
+     formatted.map((item) => item.image)
+  );
 
     setRecommended(formatted);
   } catch (error) {

@@ -1,4 +1,3 @@
-
 const BASE_URL = "https://myntra-clone-wkhe.onrender.com";
 
 export interface FormattedProduct {
@@ -73,7 +72,12 @@ export const formatProduct = (product: any): FormattedProduct | null => {
     sizes = ["7", "8", "9", "10"];
   } else if (product.category === "Clothing") {
     sizes = ["S", "M", "L", "XL"];
-  }
+  }  else if (
+   product.category === "Accessories" ||
+   product.name?.toLowerCase().includes("handbag")
+ )   {
+  sizes = ["One Size"];
+ }
 
   return {
     _id: product._id || product.id,

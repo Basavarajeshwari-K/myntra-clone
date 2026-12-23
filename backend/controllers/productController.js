@@ -97,6 +97,7 @@ const getProductById = async (req, res) => {
 };
 
 // ================= INTELLIGENT RECOMMENDATION ENGINE =================
+
 const getRecommendedProducts = async (req, res) => {
   try {
     const productId = req.params.id;
@@ -105,15 +106,16 @@ const getRecommendedProducts = async (req, res) => {
     let categories = new Set();
     let recommended = [];
 
-    // 1️⃣ Current product category
+    // 1. Current product category
     if (mongoose.Types.ObjectId.isValid(productId)) {
       const currentProduct = await Product.findById(productId);
+
       if (currentProduct && currentProduct.category) {
         categories.add(currentProduct.category);
       }
     }
 
-    // 2️⃣ Browsing history categories
+    // 2. Browsing history categories
     try {
       const history = await History.find({ userId }).limit(10);
       const historyProductIds = history.map(h => h.productId);
@@ -125,15 +127,13 @@ const getRecommendedProducts = async (req, res) => {
       historyProducts.forEach(p => {
         if (p.category) categories.add(p.category);
       });
-
     } catch (e) {
       console.warn("History read error:", e.message);
     }
 
-    // 3️⃣ Wishlist categories
+    // 3. Wishlist categories
     try {
       const wishlist = await Wishlist.find({ userId });
-
       const wishlistProductIds = wishlist.map(w => w.productId);
 
       const wishlistProducts = await Product.find({
@@ -143,60 +143,59 @@ const getRecommendedProducts = async (req, res) => {
       wishlistProducts.forEach(p => {
         if (p.category) categories.add(p.category);
       });
-
     } catch (e) {
       console.warn("Wishlist read error:", e.message);
     }
 
-    // 4️⃣ Find products using collected categories
+    // 4. Find products using collected categories
     if (categories.size > 0) {
       recommended = await Product.find({
         category: { $in: Array.from(categories) },
         _id: { $ne: productId }
       })
-      .limit(12)
-      .select("_id name price image images brand sizes offer category description");
+        .limit(12)
+        .select("_id name price image images brand sizes offer category description");
     }
 
-    // 5️⃣ Random fallback
+    // 5. Random fallback
     if (recommended.length === 0) {
-      recommended = await Product.aggregate([{ $sample: { size: 6 } }]);
+      recommended = await Product.aggregate([
+        { $sample: { size: 6 } }
+      ]);
     }
 
-    // 6️⃣ Format images
-    recommended = recommended.map(p => {
-      let imagePath = p.image || (p.images && p.images[0]) || "";
+    // 6. Correct image paths
+    const formatImage = (image) => {
+      if (!image) return "";
 
-      if (imagePath.startsWith("uploads/")) {
-        imagePath = imagePath.replace(/^uploads\//, "");
+      let imagePath = image.replace(/\\/g, "/").trim();
+
+      if (/^https?:\/\//i.test(imagePath)) {
+        return imagePath;
       }
 
-      return {
-        _id: p._id,
-        name: p.name,
-        price: p.price,
-        brand: p.brand || "",
-        sizes: p.sizes || [],
-        offer: p.offer || 0,
-        category: p.category || "",
-        description: p.description || "",
-        image: imagePath.startsWith("http")
-          ? imagePath
-          : `${BASE_URL}/uploads/${encodeURIComponent(imagePath)}`,
-        images: (p.images || []).map(img => {
-          let cleanedImg = img;
-          if (cleanedImg.startsWith("uploads/")) {
-            cleanedImg = cleanedImg.replace(/^uploads\//, "");
-          }
-          return cleanedImg.startsWith("http")
-            ? cleanedImg
-            : `${BASE_URL}/uploads/${encodeURIComponent(cleanedImg)}`;
-        }),
-      };
-    }).slice(0, 6);
+      imagePath = imagePath
+        .replace(/^\/+/, "")
+        .replace(/^(uploads\/)+/i, "");
+
+      return `${BASE_URL}/uploads/${encodeURIComponent(imagePath)}`;
+    };
+
+    recommended = recommended.map(p => ({
+      _id: p._id,
+      name: p.name,
+      price: p.price,
+      brand: p.brand || "",
+      sizes: p.sizes || [],
+      offer: p.offer || 0,
+      category: p.category || "",
+      description: p.description || "",
+      image: formatImage(p.image || (p.images && p.images[0])),
+      images: (p.images || []).map(formatImage),
+    })).slice(0, 6);
 
     console.log("RECOMMENDED PRODUCTS SENT:", recommended.map(p => p.name));
-
+    
     res.json(recommended);
 
   } catch (error) {
@@ -204,6 +203,7 @@ const getRecommendedProducts = async (req, res) => {
     res.status(500).json({ message: "Recommendation error" });
   }
 };
+
 
 module.exports = {
   createProduct,
